@@ -498,10 +498,18 @@ async fn prepare_container(
 
     let hub = hub::hub_dir().ok_or("HOME is not set.")?;
     let client = download::client();
-    let files = hub::list(&client, hub::HUGGING_FACE, &v.repo, &v.revision, v.include.as_deref()).await?;
-    let missing: Vec<&hub::HubFile> = files.iter().filter(|f| !hub::present(&hub, &v.repo, &v.revision, f)).collect();
-    if !missing.is_empty() {
-        let need = hub::bytes_missing(&hub, &v.repo, &missing);
+    // Los pesos y, si la receta lo trae, su borrador de otro repo: cada uno en su carpeta de la caché.
+    let mut repos = vec![(v.repo.as_str(), v.revision.as_str(), v.include.as_deref(), model.name.clone())];
+    if let Some(d) = &v.draft {
+        repos.push((d.repo.as_str(), d.revision.as_str(), None, format!("{} (draft model)", model.name)));
+    }
+    for (repo, revision, include, name) in repos {
+        let files = hub::list(&client, hub::HUGGING_FACE, repo, revision, include).await?;
+        let missing: Vec<&hub::HubFile> = files.iter().filter(|f| !hub::present(&hub, repo, revision, f)).collect();
+        if missing.is_empty() {
+            continue;
+        }
+        let need = hub::bytes_missing(&hub, repo, &missing);
         // Con un margen: el disco lleno a mitad de 160 GB deja el equipo sin espacio y la descarga sin terminar.
         if let Some(free) = hub::free_space(&hub).filter(|free| *free < need.saturating_add(1 << 30)) {
             let gb = |b: u64| b.div_ceil(1_000_000_000);
@@ -513,17 +521,17 @@ async fn prepare_container(
                 gb(free)
             ));
         }
-        push_log(app, inner, format!("Downloading {} files of {} @ {} into {}", missing.len(), v.repo, &v.revision[..7], hub.display()));
-        // Una sola barra para todos los archivos: el total es el modelo entero.
+        push_log(app, inner, format!("Downloading {} files of {} @ {} into {}", missing.len(), repo, &revision[..7], hub.display()));
+        // Una sola barra para todos los archivos de un repo: el total es el modelo entero.
         let total: u64 = missing.iter().map(|f| f.size).sum();
         let (steps, mut before) = (missing.len(), 0u64);
         for (step, f) in missing.iter().enumerate() {
-            let (app2, inner2, job2, label) = (app.clone(), inner.clone(), job.clone(), model.name.clone());
+            let (app2, inner2, job2, label) = (app.clone(), inner.clone(), job.clone(), name.clone());
             let on_bytes = move |done: u64| {
                 let status = Status::Downloading { job: job2.clone(), label: label.clone(), step: step + 1, steps, downloaded: before + done, total };
                 emit_status(&app2, &inner2, status);
             };
-            hub::fetch(&client, hub::HUGGING_FACE, &hub, &v.repo, &v.revision, f, download::Progress { cancel, on_bytes: &on_bytes }).await?;
+            hub::fetch(&client, hub::HUGGING_FACE, &hub, repo, revision, f, download::Progress { cancel, on_bytes: &on_bytes }).await?;
             before += f.size;
         }
     }

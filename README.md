@@ -159,6 +159,8 @@ A model only appears in the app on the workstations marked here.
 | Tencent · **Hy4-flash** 220B-A12B | ✓ 128.5 tok/s · 161 GB · Ubuntu only | — | — | ✓ 30.6 tok/s · 161 GB | ✓ 20.5 tok/s · 165 GB |
 | Thinking Machines · **Inkling 2 Mini** 26B-A3.5B | ✓ 81.5 tok/s · 23 GB · Windows only | — | — | — | — |
 | Thinking Machines · **Inkling 2 Mini** 26B-A3.5B | ✓ 214.6 tok/s · 20 GB · Ubuntu only | — | — | ✓ 37.6 tok/s · 20 GB | — |
+| Qwen · **Qwen4 35B-A3B** | ✓ · 64 GB | — | — | — | — |
+| Qwen · **Qwen4 35B-A3B** | — | — | — | ✓ 54.5 tok/s · 48 GB | — |
 <!-- models:end -->
 
 ### Share a recipe
@@ -239,6 +241,7 @@ Some tuned recipes are NVFP4 models served by vLLM. A Linux recipe can carry a `
 | `engine` | `"SGLang"` when the folder runs SGLang, or `"llama.cpp"` when it runs a patched llama.cpp, instead of vLLM (needs `recipe`; only the name shown changes; the weights may be GGUF) |
 | `include` | Only these files of the repo, e.g. one GGUF of a repo with several quantizations; without it, the whole revision |
 | `vision` | `true` when the recipe's server accepts images, so **Open chat** lets you attach them |
+| `draft` | A draft model from another Hugging Face repo (`repo`, `revision`, `size`), e.g. a DFlash model: the app downloads it into the Hugging Face cache next to the weights, and the recipe's `config.sh` names it in `DRAFT_REPO` and `DRAFT_REVISION` |
 
 `ctx_size` is `--max-model-len` here and can go up to 1M. Those models have `"files": []`.
 

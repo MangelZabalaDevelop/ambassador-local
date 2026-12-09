@@ -251,6 +251,12 @@ mod tests {
                 if v.include.is_some() {
                     assert_eq!(total, v.size, "{} {hw}", m.id);
                 }
+                if let Some(d) = &v.draft {
+                    let files = list(&download::client(), HUGGING_FACE, &d.repo, &d.revision, None).await.unwrap();
+                    let total: u64 = files.iter().map(|f| f.size).sum();
+                    println!("{} {hw} draft: {} files, {total} bytes (catalog {})", m.id, files.len(), d.size);
+                    assert_eq!(total, d.size, "{} {hw} draft", m.id);
+                }
             }
         }
     }

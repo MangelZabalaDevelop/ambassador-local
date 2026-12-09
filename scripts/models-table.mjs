@@ -23,7 +23,7 @@ const header = ["Model", ...hardware.map((h) => (h.available === false ? `${shor
 // Disk the weights need on that workstation (in a container: per GB10), like the app shows it.
 const disk = (m, r) => {
   const c = r.vllm ?? r.tensorfold;
-  const bytes = c ? c.size : [...(r.files ?? m.files), ...(r.mtp?.draft ? [r.mtp.draft] : [])].reduce((a, f) => a + f.size, 0);
+  const bytes = c ? c.size + (c.draft?.size ?? 0) : [...(r.files ?? m.files), ...(r.mtp?.draft ? [r.mtp.draft] : [])].reduce((a, f) => a + f.size, 0);
   return bytes > 0 ? ` · ${Math.round(bytes / 1e9)} GB` : "";
 };
 

@@ -303,6 +303,20 @@ pub struct Vllm {
     /// El servidor de la receta acepta imágenes: el chat de la app deja adjuntarlas.
     #[serde(default)]
     pub vision: bool,
+    /// Modelo borrador que vive en otro repo (p. ej. un DFlash), bajado entero a la caché de Hugging Face junto a los
+    /// pesos. La receta lo lee de ahí.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub draft: Option<DraftRepo>,
+}
+
+/// Otro repo de Hugging Face que la receta necesita además del modelo, fijado por commit.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DraftRepo {
+    pub repo: String,
+    pub revision: String,
+    /// Bytes del repo en esa revisión.
+    pub size: u64,
 }
 
 impl Vllm {
@@ -369,7 +383,9 @@ fn valid_vllm(v: &Vllm) -> bool {
         Some(_) => false,
     };
     let include_ok = v.include.as_ref().is_none_or(|files| !files.is_empty() && files.iter().all(|f| repo_path_ok(f)));
-    image_ok && id_ok && repo_ok(&v.repo) && hex(&v.revision, 40) && v.size > 0 && recipe_ok && engine_ok && include_ok
+    // El borrador solo sirve a una receta con carpeta propia: su run.sh es quien lo pasa al motor.
+    let draft_ok = v.draft.as_ref().is_none_or(|d| v.recipe.is_some() && repo_ok(&d.repo) && hex(&d.revision, 40) && d.size > 0);
+    image_ok && id_ok && repo_ok(&v.repo) && hex(&v.revision, 40) && v.size > 0 && recipe_ok && engine_ok && include_ok && draft_ok
 }
 
 /// Ruta de un archivo dentro de un repo de Hugging Face, sin forma de salir de la carpeta del modelo.
@@ -681,7 +697,11 @@ mod tests {
             for v in m.recipes.values().filter_map(|r| r.vllm.as_ref()) {
                 let Some(recipe) = &v.recipe else { continue };
                 let config = std::fs::read_to_string(root.join(recipe).join("config.sh")).unwrap();
-                for line in [format!("IMAGE=\"${{IMAGE:-{}}}\"", v.image), format!("REPO={}", v.repo), format!("REVISION={}", v.revision)] {
+                let mut lines = vec![format!("IMAGE=\"${{IMAGE:-{}}}\"", v.image), format!("REPO={}", v.repo), format!("REVISION={}", v.revision)];
+                if let Some(d) = &v.draft {
+                    lines.extend([format!("DRAFT_REPO={}", d.repo), format!("DRAFT_REVISION={}", d.revision)]);
+                }
+                for line in lines {
                     assert!(config.lines().any(|l| l.starts_with(&line)), "{}: config.sh has no {line}", m.id);
                 }
                 assert!(root.join(recipe).join("run.sh").is_file(), "{}: no run.sh", m.id);

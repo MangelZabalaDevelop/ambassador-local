@@ -61,7 +61,7 @@ export type Recipe = {
 };
 
 /** Imagen fijada por digest y pesos de Hugging Face fijados por commit; `size` en bytes por GB10. */
-export type Vllm = { image: string; image_id: string; repo: string; revision: string; size: number; recipe?: string; engine?: "vLLM" | "SGLang" | "llama.cpp"; include?: string[]; vision?: boolean };
+export type Vllm = { image: string; image_id: string; repo: string; revision: string; size: number; recipe?: string; engine?: "vLLM" | "SGLang" | "llama.cpp"; include?: string[]; vision?: boolean; draft?: { repo: string; revision: string; size: number } };
 
 /** Imagen local con el commit del motor en su etiqueta; pesos fijados por commit; `size` en bytes por GB10. */
 export type TensorFold = { image: string; engine_commit: string; recipe: string; repo: string; revision: string; size: number };
@@ -106,6 +106,7 @@ export const readsImages = (m: Model, hardwareId: string) => {
 export const diskFor = (m: Model, hardwareId: string) => {
   const r = m.recipes[hardwareId];
   const container = r?.vllm ?? r?.tensorfold;
+  if (r?.vllm) return r.vllm.size + (r.vllm.draft?.size ?? 0);
   return container ? container.size : downloadsFor(m, hardwareId).reduce((a, f) => a + f.size, 0);
 };
 export const quantFor = (m: Model, hardwareId: string) => m.recipes[hardwareId]?.quant ?? m.quant;

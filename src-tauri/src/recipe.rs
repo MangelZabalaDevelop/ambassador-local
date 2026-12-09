@@ -22,6 +22,7 @@ const SCRIPTS: &[(&str, &[(&str, &str)])] = &[
     scripts!("vllm/hy4-flash-spark4bit-t2": "config.sh", "build.sh", "run.sh", "stop.sh", "engine.env", "Dockerfile"),
     scripts!("vllm/inkling2-mini-nvfp4-gb10": "config.sh", "run.sh", "stop.sh", "engine.env"),
     scripts!("vllm/inkling2-mini-nvfp4-t2": "config.sh", "run.sh", "stop.sh", "engine.env"),
+    scripts!("vllm/qwen4-35b-a3b-nvfp4-gb10": "config.sh", "run.sh", "stop.sh", "engine.env"),
     scripts!("tensorfold/deepseek-v41-flash-1017": "config.sh", "run.sh", "stop.sh", "memwatch.sh"),
 ];
 

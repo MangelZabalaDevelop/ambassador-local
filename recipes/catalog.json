@@ -3,19 +3,19 @@
   "schema": 1,
   "engine": {
     "name": "llama.cpp",
-    "version": "b12613",
+    "version": "b13099",
     "builds": [
       {
         "os": "windows",
         "arch": "x86_64",
         "files": [
           {
-            "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12613/llama-b12613-bin-win-cuda-13.5-x64.zip",
-            "sha256": "87fbf5aab2747a0d18699d8f2894203b904b503926a1656c830ad68bcb5d3cee",
-            "size": 225600888
+            "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13099/llama-b13099-bin-win-cuda-13.5-x64.zip",
+            "sha256": "0b6a465f1c470607268a5dea7fdd614cf606b331af89c39e5b9931c5a9f65ab7",
+            "size": 235419334
           },
           {
-            "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12613/cudart-llama-bin-win-cuda-13.5-x64.zip",
+            "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13099/cudart-llama-bin-win-cuda-13.5-x64.zip",
             "sha256": "c2bf4cc202bfbaaa7a0b75f5082457c3811326947bb216059b72839d844e9cba",
             "size": 426314199
           }
@@ -26,14 +26,14 @@
         "arch": "x86_64",
         "files": [
           {
-            "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12613/llama-b12613-bin-ubuntu-cuda-13.5-x64.tar.gz",
-            "sha256": "2341f734e8a4a5b9ff44e132c4b32de2e7cc3b33a63f55a7a88eefafc6d824a6",
-            "size": 224354186
+            "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13099/llama-b13099-bin-ubuntu-cuda-13.5-x64.tar.gz",
+            "sha256": "ca5ca5d3f0e946c2b457f73459c5811c3e74d56da2c6958b09f9515b03659308",
+            "size": 234303625
           },
           {
-            "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12613/cudart-llama-b12613-bin-ubuntu-cuda-13.5-x64.tar.gz",
-            "sha256": "fe676b7a36753342af68d20e11a4d3e65eb370cf58da635f0790b7d0240df466",
-            "size": 444077873
+            "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13099/cudart-llama-b13099-bin-ubuntu-cuda-13.5-x64.tar.gz",
+            "sha256": "81d751cb10ccb01948ce844d07639b00e5da9641994d0ddbe016ea7a5e41b318",
+            "size": 444080173
           }
         ]
       },
@@ -42,14 +42,14 @@
         "arch": "aarch64",
         "files": [
           {
-            "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12613/llama-b12613-bin-ubuntu-cuda-13.5-arm64.tar.gz",
-            "sha256": "05cb08c64023690f2d266ac6580539d5877a094fe283400080e3914f71d4b77f",
-            "size": 219257018
+            "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13099/llama-b13099-bin-ubuntu-cuda-13.5-arm64.tar.gz",
+            "sha256": "557c359885138174408b61b44c3ef81e691392cadddc0161c1732bb60ef9b0d6",
+            "size": 229275923
           },
           {
-            "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12613/cudart-llama-b12613-bin-ubuntu-cuda-13.5-arm64.tar.gz",
-            "sha256": "af5b402c438debaa4fe09681ef5ec087c21a5409420e0dc1375f943d9448eb85",
-            "size": 559873336
+            "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13099/cudart-llama-b13099-bin-ubuntu-cuda-13.5-arm64.tar.gz",
+            "sha256": "a4275be8d8e163381c66051c2c6f692aa3c138d15be73d57a8914482e65a50cd",
+            "size": 559873921
           }
         ]
       }
@@ -1633,6 +1633,96 @@
             "recipe": "inkling2-mini-nvfp4-gb10",
             "engine": "SGLang",
             "vision": true
+          }
+        }
+      }
+    },
+    {
+      "id": "qwen4-35b-a3b",
+      "family": "qwen",
+      "name": "Qwen4 35B-A3B",
+      "size": "35B-A3B",
+      "tagline": "Qwen's newest, with only 3B active per token.",
+      "quant": "UD-Q8_K_XL",
+      "size_class": "medium",
+      "intelligence": 5,
+      "aa_index": 25,
+      "best_for": [
+        "Agents",
+        "Coding",
+        "Images"
+      ],
+      "files": [
+        {
+          "url": "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/3260a77d6f04ad2a5b227b1915b6a1d148140fad/UD-Q8_K_XL/Qwen4-35B-A3B-UD-Q8_K_XL-00001-of-00002.gguf",
+          "sha256": "30782cc438e6bf541166a1794252426276413fcb038ad1acd742ebc543011ee8",
+          "size": 40530169952
+        },
+        {
+          "url": "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/3260a77d6f04ad2a5b227b1915b6a1d148140fad/UD-Q8_K_XL/Qwen4-35B-A3B-UD-Q8_K_XL-00002-of-00002.gguf",
+          "sha256": "537fac733dd303202d4d13e517fd27eb0726b4e6452a45ae6540fa5db067ba0e",
+          "size": 21760487616
+        }
+      ],
+      "mmproj": {
+        "url": "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/3260a77d6f04ad2a5b227b1915b6a1d148140fad/mmproj-F16.gguf",
+        "sha256": "3805de49141d2695d7d399ec67766b9f9d9b5f7b00050c1f3e78b3793be77ac6",
+        "size": 899283200
+      },
+      "recipes": {
+        "pro-max-t2": {
+          "speed": 5,
+          "ctx_size": 262144,
+          "temp": 1.0,
+          "top_p": 0.95,
+          "top_k": 20,
+          "min_p": 0.0,
+          "mtp": {
+            "draft_n_max": 2,
+            "draft": {
+              "url": "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/3260a77d6f04ad2a5b227b1915b6a1d148140fad/MTP/mtp-Qwen4-35B-A3B-Q8_0.gguf",
+              "sha256": "09ee7bbed8eb6e8108c4d5eadbfb34f24e899a74ebae65a6675e7b0d660d7cf6",
+              "size": 2006805984
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "qwen4-35b-a3b-nvfp4",
+      "family": "qwen",
+      "name": "Qwen4 35B-A3B",
+      "size": "35B-A3B",
+      "tagline": "4-bit build with a DFlash2 draft and 1M memory.",
+      "quant": "NVFP4",
+      "size_class": "medium",
+      "intelligence": 5,
+      "aa_index": 25,
+      "best_for": [
+        "Agents",
+        "Long documents",
+        "Images"
+      ],
+      "files": [],
+      "recipes": {
+        "pro-max-gb10": {
+          "speed": 4,
+          "tokens_per_sec": 54.5,
+          "ctx_size": 1048576,
+          "vllm": {
+            "image": "lmsysorg/sglang@sha256:a574b8c4d271459718a64f9dacd5ba373fcd4e75ee99770abeab4203557eccbd",
+            "image_id": "sha256:562da78087e2b2cdd20e57c8129f716f312e404481d5f961564d5b9bbe3f93ec",
+            "repo": "RadixArk/Qwen4-35B-A3B-NVFP4",
+            "revision": "b5e5f103d0413640b83981af5b9cb932fd0e6d53",
+            "size": 46920532176,
+            "recipe": "qwen4-35b-a3b-nvfp4-gb10",
+            "engine": "SGLang",
+            "vision": true,
+            "draft": {
+              "repo": "RadixArk/Qwen4-35B-A3B-Dflash2",
+              "revision": "162f0a55c9d0649a91eaf7d4514df15f6c5c95c8",
+              "size": 790345432
+            }
           }
         }
       }

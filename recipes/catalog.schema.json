@@ -397,6 +397,31 @@
         "vision": {
           "type": "boolean",
           "description": "The recipe's server accepts images, so the app's chat lets you attach them."
+        },
+        "draft": {
+          "type": "object",
+          "description": "A draft model from another Hugging Face repo (e.g. DFlash), downloaded whole into the Hugging Face cache next to the weights. Needs recipe: its run.sh passes it to the engine (DRAFT_REPO and DRAFT_REVISION in config.sh).",
+          "required": [
+            "repo",
+            "revision",
+            "size"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "repo": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*$"
+            },
+            "revision": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{40}$"
+            },
+            "size": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Bytes of the repo at that revision"
+            }
+          }
         }
       }
     },

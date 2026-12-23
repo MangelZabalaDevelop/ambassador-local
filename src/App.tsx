@@ -160,7 +160,7 @@ export default function App() {
         onStep={setStep}
         themePref={themePref}
         onTheme={setThemePref}
-        engine={catalog.engine.version}
+        engine={(hardwareId && model?.recipes[hardwareId]?.engine) || catalog.engine.version}
         onUninstall={() => setUninstalling(true)}
       />
 

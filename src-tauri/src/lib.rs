@@ -12,7 +12,7 @@ mod uninstall;
 mod update;
 mod vllm;
 
-use catalog::{Catalog, Model, RemoteFile};
+use catalog::{Catalog, Model, Recipe, RemoteFile};
 use serde::Serialize;
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
@@ -65,9 +65,12 @@ enum Status {
         #[serde(skip_serializing_if = "Option::is_none")]
         label: Option<String>,
     },
+    /// `label`: solo si no es el arranque de siempre (el segundo intento, sin flash attention).
     Starting {
         #[serde(flatten)]
         job: Job,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        label: Option<String>,
     },
     /// `lan_url`: the endpoint for other devices, when the server listens on the network.
     Ready {
@@ -301,13 +304,12 @@ async fn run_job(app: &AppHandle, inner: &Arc<Mutex<Inner>>, cancel: &AtomicBool
     }
     let build = cat
         .engine
-        .builds
-        .iter()
-        .find(|b| b.os == os && b.arch == arch)
+        .build_for(os, arch, recipe)
         .ok_or_else(|| format!("No engine available for {os}/{arch}."))?;
 
     let root = data_dir(app)?;
-    let engine_dir = root.join("engine").join(&cat.engine.version);
+    let engine_version = cat.engine.version_for(build);
+    let engine_dir = root.join("engine").join(engine_version);
     let mdir = model_dir(&root, model);
     let client = download::client();
 
@@ -358,12 +360,12 @@ async fn run_job(app: &AppHandle, inner: &Arc<Mutex<Inner>>, cancel: &AtomicBool
     }
     let eng = engine::locate(&engine_dir).ok_or("llama-server was not found after installing the engine.")?;
 
-    emit_status(app, inner, Status::Starting { job: job.clone() });
+    emit_status(app, inner, Status::Starting { job: job.clone(), label: None });
 
     // GB10 ×2: la otra GB10 presta su memoria por el cable directo.
     let mut rpc = Vec::new();
     if hw.units > 1 {
-        let (dir, server, libs, version) = (engine_dir.clone(), eng.server.clone(), eng.lib_dirs.clone(), cat.engine.version.clone());
+        let (dir, server, libs, version) = (engine_dir.clone(), eng.server.clone(), eng.lib_dirs.clone(), engine_version.to_string());
         let (peer, ssh_ok) = tauri::async_runtime::spawn_blocking(cluster::peer)
             .await
             .map_err(|e| e.to_string())?
@@ -385,40 +387,72 @@ async fn run_job(app: &AppHandle, inner: &Arc<Mutex<Inner>>, cancel: &AtomicBool
     }
     // On the network (0.0.0.0) other devices can connect, e.g. Hermes on another PC; the API key is always required.
     let host = if lan { "0.0.0.0" } else { "127.0.0.1" };
-    let port = (8080..8200)
-        .find(|p| std::net::TcpListener::bind((host, *p)).is_ok())
-        .ok_or("No free ports.")?;
 
     // La clave va en un archivo, no en la línea de comandos, para que no se vea en la lista de procesos.
     let (api_key, key_path) = api_key_file(&root)?;
-    let mut cmd = tokio::process::Command::new(&eng.server);
-    cmd.arg("-m")
-        .arg(mdir.join(files[0].file_name()))
-        .args(["--host", host, "--port", &port.to_string(), "--jinja", "--alias", &model.id])
-        .arg("--api-key-file")
-        .arg(&key_path)
-        .args(recipe.to_args())
-        .args(&rpc)
-        .args(model.mtp_draft_for(hardware_id).map(|d| ["-md".into(), mdir.join(d.file_name()).into_os_string()]).into_iter().flatten())
-        .args(model.mmproj_for(hardware_id).map(|p| ["--mmproj".into(), mdir.join(p.file_name()).into_os_string()]).into_iter().flatten())
-        .current_dir(eng.server.parent().unwrap_or(&root))
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .kill_on_drop(true);
     let lib_var = if cfg!(windows) { "PATH" } else { "LD_LIBRARY_PATH" };
     let mut paths = eng.lib_dirs.clone();
     if let Some(existing) = std::env::var_os(lib_var) {
         paths.extend(std::env::split_paths(&existing));
     }
-    cmd.env(lib_var, std::env::join_paths(paths).map_err(|e| e.to_string())?);
-    #[cfg(windows)]
-    cmd.creation_flags(CREATE_NO_WINDOW);
-    lifetime::die_with_parent(&mut cmd);
+    let lib_path = std::env::join_paths(paths).map_err(|e| e.to_string())?;
 
-    push_log(app, inner, format!("> {} {:?}", eng.server.display(), cmd.as_std().get_args().collect::<Vec<_>>()));
-    let child = cmd.spawn().map_err(|e| format!("Could not start llama-server: {e}"))?;
-    serve(app, inner, cancel, child, port, job, api_key, lan, "llama-server").await
+    // Una vuelta, o dos si without_flash_attn pide otro intento: la segunda ya no lleva flash attention, y de ahí no pasa.
+    let mut recipe = recipe.clone();
+    loop {
+        let port = (8080..8200)
+            .find(|p| std::net::TcpListener::bind((host, *p)).is_ok())
+            .ok_or("No free ports.")?;
+        let mut cmd = tokio::process::Command::new(&eng.server);
+        cmd.arg("-m")
+            .arg(mdir.join(files[0].file_name()))
+            .args(["--host", host, "--port", &port.to_string(), "--jinja", "--alias", &model.id])
+            .arg("--api-key-file")
+            .arg(&key_path)
+            .args(recipe.to_args())
+            .args(&rpc)
+            .args(model.mtp_draft_for(hardware_id).map(|d| ["-md".into(), mdir.join(d.file_name()).into_os_string()]).into_iter().flatten())
+            .args(model.mmproj_for(hardware_id).map(|p| ["--mmproj".into(), mdir.join(p.file_name()).into_os_string()]).into_iter().flatten())
+            .current_dir(eng.server.parent().unwrap_or(&root))
+            .env(lib_var, &lib_path)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .kill_on_drop(true);
+        #[cfg(windows)]
+        cmd.creation_flags(CREATE_NO_WINDOW);
+        lifetime::die_with_parent(&mut cmd);
+
+        push_log(app, inner, format!("> {} {:?}", eng.server.display(), cmd.as_std().get_args().collect::<Vec<_>>()));
+        let child = cmd.spawn().map_err(|e| format!("Could not start llama-server: {e}"))?;
+        let Err(failed) = serve(app, inner, cancel, child, port, job, api_key.clone(), lan, "llama-server").await else {
+            return Ok(());
+        };
+        let Some(retry) = without_flash_attn(os, &recipe, cancel.load(Ordering::Relaxed), failed.exit_code) else {
+            return Err(failed.message);
+        };
+        push_log(app, inner, format!("{} Starting it once more with flash attention off (-fa off).", failed.message));
+        let label = Some("It crashed while starting. Trying once more with flash attention off…".into());
+        emit_status(app, inner, Status::Starting { job: job.clone(), label });
+        recipe = retry;
+    }
+}
+
+/// Windows: con flash attention y un contexto largo, llama-server puede caerse al arrancar en algunas GPU
+/// (ggml-org/llama.cpp#35599). La receta para el único segundo intento, igual pero sin flash attention, o None si no
+/// toca: otro sistema, ya iba sin ella, el usuario lo paró, o no fue una caída.
+fn without_flash_attn(os: &str, recipe: &Recipe, stopped: bool, exit_code: Option<i32>) -> Option<Recipe> {
+    let retry = os == "windows" && recipe.flash_attn.unwrap_or(true) && !stopped && exit_code.is_some_and(windows_crash);
+    retry.then(|| Recipe { flash_attn: Some(false), ..recipe.clone() })
+}
+
+/// ¿Es el código de un proceso que se cayó en Windows? Una caída termina con el código de su excepción (0xC0000005,
+/// 0xC0000409…: negativo como i32), o con 3 si abort() no la lanza. llama-server sale con 1 cuando el error es suyo
+/// (falta un archivo, puerto ocupado, argumento malo), y tampoco cuentan los de Windows al no poder cargar el programa
+/// (falta una DLL) ni Ctrl+C: nada de eso se arregla sin flash attention.
+fn windows_crash(code: i32) -> bool {
+    const NOT_A_CRASH: [u32; 5] = [0xC000_007B, 0xC000_0135, 0xC000_0139, 0xC000_0142, 0xC000_013A];
+    code == 3 || (code < 0 && !NOT_A_CRASH.contains(&(code as u32)))
 }
 
 /// Recetas en contenedor (vLLM en la T2, TensorFold en las dos GB10): la app revisa el equipo, deja los scripts de
@@ -443,7 +477,7 @@ async fn run_container(
     if let (true, true, Some(v)) = (cfg!(target_os = "linux"), target.single(), &recipe.vllm) {
         prepare_container(app, inner, cancel, job, model, v, &folder).await?;
     }
-    emit_status(app, inner, Status::Starting { job: job.clone() });
+    emit_status(app, inner, Status::Starting { job: job.clone(), label: None });
 
     // Lo mismo que antes se veía como lista: imagen, pesos y memoria. El primer fallo es el mensaje.
     let checks = tauri::async_runtime::spawn_blocking(move || vllm::verify(&target)).await.map_err(|e| e.to_string())?;
@@ -480,7 +514,7 @@ async fn run_container(
 
     push_log(app, inner, format!("> {} (port {port})", dir.join("run.sh").display()));
     let child = cmd.spawn().map_err(|e| format!("Could not start the model: {e}"))?;
-    serve(app, inner, cancel, child, port, job, api_key, lan, "The model server").await
+    serve(app, inner, cancel, child, port, job, api_key, lan, "The model server").await.map_err(|e| e.message)
 }
 
 /// Receta en contenedor en un equipo solo: deja los pesos en la caché de Hugging Face (con su barra de progreso),
@@ -611,6 +645,19 @@ async fn run_logged(app: &AppHandle, inner: &Arc<Mutex<Inner>>, cancel: &AtomicB
     }
 }
 
+/// Por qué el servidor no llegó a estar listo.
+struct StartError {
+    message: String,
+    /// Su código de salida, si terminó por su cuenta (en Linux, None si lo mató una señal).
+    exit_code: Option<i32>,
+}
+
+impl From<String> for StartError {
+    fn from(message: String) -> Self {
+        StartError { message, exit_code: None }
+    }
+}
+
 /// Lleva el log del servidor a la interfaz, espera a que /health responda y vigila que siga vivo.
 #[allow(clippy::too_many_arguments)]
 async fn serve(
@@ -623,7 +670,7 @@ async fn serve(
     api_key: String,
     lan: bool,
     name: &'static str,
-) -> Result<(), String> {
+) -> Result<(), StartError> {
     lifetime::bind_to_app(&child);
     for pipe in [child.stdout.take().map(|s| Box::new(s) as Box<dyn tokio::io::AsyncRead + Unpin + Send>), child.stderr.take().map(|s| Box::new(s) as _)]
         .into_iter()
@@ -650,10 +697,10 @@ async fn serve(
         tokio::time::sleep(Duration::from_millis(500)).await;
         // Sin hijo es que otro (Stop, cerrar la app) ya lo paró: no seguir esperando un /health que no llegará.
         if cancel.load(Ordering::Relaxed) || inner.lock().unwrap().child.is_none() {
-            return Err("cancelled".into());
+            return Err("cancelled".to_string().into());
         }
-        if let Some(code) = exited(inner) {
-            return Err(format!("{name} exited ({code}). Check the server log."));
+        if let Some(status) = exited(inner) {
+            return Err(StartError { message: format!("{name} exited ({status}). Check the server log."), exit_code: status.code() });
         }
         if local.get(&health).bearer_auth(&api_key).send().await.is_ok_and(|r| r.status().is_success()) {
             break;
@@ -698,12 +745,12 @@ fn lan_ip() -> Option<std::net::IpAddr> {
     (!ip.is_loopback() && !ip.is_unspecified()).then_some(ip)
 }
 
-/// Si el hijo terminó, lo quita del estado y devuelve su código.
-fn exited(inner: &Mutex<Inner>) -> Option<String> {
+/// Si el hijo terminó, lo quita del estado y devuelve cómo salió.
+fn exited(inner: &Mutex<Inner>) -> Option<std::process::ExitStatus> {
     let mut g = inner.lock().unwrap();
     let status = g.child.as_mut()?.try_wait().ok()??;
     g.child = None;
-    Some(status.to_string())
+    Some(status)
 }
 
 pub fn run() {
@@ -754,9 +801,9 @@ mod smoke {
     async fn engine_and_model_end_to_end() {
         let cat = catalog::get().unwrap();
         let (os, arch) = (detect::current_os(), detect::current_arch());
-        let build = cat.engine.builds.iter().find(|b| b.os == os && b.arch == arch).unwrap();
+        let build = cat.engine.builds.iter().find(|b| b.os == os && b.arch == arch && b.version.is_none()).unwrap();
         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target").join("smoke");
-        let engine_dir = root.join("engine").join(&cat.engine.version);
+        let engine_dir = root.join("engine").join(cat.engine.version_for(build));
         let client = download::client();
         let cancel = AtomicBool::new(false);
         let quiet = |_: u64| {};
@@ -847,10 +894,67 @@ mod tests {
         );
         let down = Status::Downloading { job: job(), label: "x".into(), step: 1, steps: 2, downloaded: 3, total: 4 };
         assert_eq!(serde_json::to_value(down).unwrap()["model_id"], "gemma4-12b");
-        assert_eq!(serde_json::to_value(Status::Starting { job: job() }).unwrap(), json!({"stage": "starting", "hardware_id": "pro-max-t2", "model_id": "gemma4-12b"}));
+        assert_eq!(serde_json::to_value(Status::Starting { job: job(), label: None }).unwrap(), json!({"stage": "starting", "hardware_id": "pro-max-t2", "model_id": "gemma4-12b"}));
+        assert_eq!(serde_json::to_value(Status::Starting { job: job(), label: Some("x".into()) }).unwrap()["label"], "x");
         assert_eq!(serde_json::to_value(Status::Error { message: "m".into(), job: None }).unwrap(), json!({"stage": "error", "message": "m"}));
         assert_eq!(serde_json::to_value(Status::Error { message: "m".into(), job: Some(job()) }).unwrap()["hardware_id"], "pro-max-t2");
         assert_eq!(serde_json::to_value(Status::Idle).unwrap(), json!({"stage": "idle"}));
+    }
+
+    /// 0xC0000409, el de ggml-org/llama.cpp#35599.
+    const CRASH: Option<i32> = Some(0xC000_0409_u32 as i32);
+
+    /// Una receta de llama.cpp de la T2, con flash attention (lo que hacen todas mientras no digan otra cosa).
+    fn flash_recipe() -> Recipe {
+        let recipe = catalog::get().unwrap().model("nemochonk-nano").unwrap().recipes["pro-max-t2"].clone();
+        assert!(!recipe.in_container() && recipe.flash_attn.unwrap_or(true));
+        recipe
+    }
+
+    #[test]
+    fn a_windows_crash_gets_one_retry_without_flash_attention() {
+        let first = flash_recipe();
+        let second = without_flash_attn("windows", &first, false, CRASH).expect("one retry");
+        // Lo único que cambia es -fa.
+        let mut expected = first.to_args();
+        let fa = expected.iter().position(|a| a == "-fa").unwrap();
+        assert_eq!(expected[fa + 1], "on");
+        expected[fa + 1] = "off".into();
+        assert_eq!(second.to_args(), expected);
+        // Si también se cae, no hay tercero: se muestra el error.
+        assert!(without_flash_attn("windows", &second, false, CRASH).is_none());
+    }
+
+    #[test]
+    fn no_retry_when_flash_attention_was_already_off() {
+        let recipe = Recipe { flash_attn: Some(false), ..flash_recipe() };
+        assert!(without_flash_attn("windows", &recipe, false, CRASH).is_none());
+    }
+
+    #[test]
+    fn no_retry_when_the_user_stopped_it() {
+        assert!(without_flash_attn("windows", &flash_recipe(), true, CRASH).is_none());
+        // Stop quita el hijo antes de que se vea su código.
+        assert!(without_flash_attn("windows", &flash_recipe(), false, None).is_none());
+    }
+
+    #[test]
+    fn no_retry_on_linux() {
+        // Una señal no trae código; 134 es abort() visto desde un shell.
+        for code in [CRASH, None, Some(134), Some(3), Some(1)] {
+            assert!(without_flash_attn("linux", &flash_recipe(), false, code).is_none(), "{code:?}");
+        }
+    }
+
+    #[test]
+    fn only_a_crash_is_retried() {
+        for code in [0xC000_0005_u32, 0xC000_0409, 0xC000_001D, 0xE06D_7363, 3] {
+            assert!(windows_crash(code as i32), "{code:#x}");
+        }
+        // Salida normal, error propio de llama-server, DLL que falta o no carga, Ctrl+C.
+        for code in [0_u32, 1, 2, 0xC000_0135, 0xC000_0139, 0xC000_0142, 0xC000_007B, 0xC000_013A] {
+            assert!(!windows_crash(code as i32), "{code:#x}");
+        }
     }
 
     #[test]

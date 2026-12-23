@@ -72,7 +72,7 @@ const COLUMNS: { key: string; title: string; tip: ReactNode; legend?: ReactNode 
   {
     key: "tps",
     title: "Tokens/s",
-    tip: <>Average generation speed, measured by hand on this exact workstation. Around 10 tokens/s reads like a fast typist; 30+ feels instant.</>,
+    tip: <>Average generation speed, measured by hand on this workstation's GPU. Around 10 tokens/s reads like a fast typist; 30+ feels instant.</>,
   },
 ];
 
@@ -84,7 +84,7 @@ const WIDE_COLS =
 export function ModelTable(props: Props) {
   return (
     <>
-      <p className="mt-2 text-muted">{props.family} models tuned and tested for your workstation. Hover a title to learn what it means.</p>
+      <p className="mt-2 text-muted">{props.family} models with settings tuned for your workstation. Hover a title to learn what it means.</p>
       {/* clip en x: las fichas ocultas de los títulos no ensanchan la página; la tabla las abre hacia dentro. */}
       <div className="@container mt-8 [overflow-x:clip]" data-tip-bounds>
         <div className="rounded-2xl border border-border bg-surface shadow-sm">

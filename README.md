@@ -9,7 +9,7 @@
 </p>
 
 **Ambassador Local** runs AI models on your own Dell Pro Max, built for the **Dell Pro Precision Ambassador** community.
-It recognizes your workstation, shows only the models tested on that exact machine, and starts them with one click.
+It recognizes your workstation, shows only the models with a recipe for that exact machine, and starts them with one click.
 You get a private, OpenAI-compatible endpoint protected by an API key. No cloud, no telemetry.
 
 > **Community project** by a Dell Pro Precision Ambassador. It is not a Dell or NVIDIA product, is not endorsed by them,
@@ -23,7 +23,7 @@ You get a private, OpenAI-compatible endpoint protected by an API key. No cloud,
 | **Dell Pro Max 18 Plus** · up to RTX PRO 5000 Blackwell 24 GB | Not tested yet: shown as *Coming soon* |
 | **Dell Pro Max 16 Premium** · up to RTX PRO 3000 Blackwell 12 GB | Not tested yet: shown as *Coming soon* |
 
-Every recipe is tested on the workstation it is listed for: see [Which model should I pick?](#which-model-should-i-pick)
+Every recipe is tested on the workstation it is listed for (NemoChonk Nano was measured on Linux; Windows uses the same files and settings): see [Which model should I pick?](#which-model-should-i-pick)
 
 ## Get started in three steps
 
@@ -87,6 +87,7 @@ When it says **Live**, you can use it right away:
 ```
 
 Use the port from the endpoint URL and the model id the app shows; put the API key in `AMBASSADOR_KEY`.
+NemoChonk Nano's reasoning effort is `low`, `high` (the default) or `max`: if your tool sends `minimal`, `medium` or `xhigh`, the server answers with an error.
 
 ### What it can build
 
@@ -132,7 +133,7 @@ The Pro Max 18 Plus and Pro Max 16 Premium have no tested recipes yet.
 
 ## Tested on
 
-The full list. Each recipe is tuned and measured on the workstation in its column: the average speed measured there and the disk space its weights need.
+The full list. Each recipe is tuned and measured on the workstation in its column (NemoChonk Nano on Linux only): the average speed measured there and the disk space its weights need.
 A model only appears in the app on the workstations marked here.
 
 <!-- models:start -->
@@ -161,6 +162,7 @@ A model only appears in the app on the workstations marked here.
 | Thinking Machines · **Inkling 2 Mini** 26B-A3.5B | ✓ 214.6 tok/s · 20 GB · Ubuntu only | — | — | ✓ 37.6 tok/s · 20 GB | — |
 | Qwen · **Qwen4 35B-A3B** | ✓ · 64 GB | — | — | — | — |
 | Qwen · **Qwen4 35B-A3B** | — | — | — | ✓ 54.5 tok/s · 48 GB | — |
+| Mistral AI · **NemoChonk Nano** 95B-A7B | ✓ 171 tok/s · 57 GB | — | — | — | — |
 <!-- models:end -->
 
 ### Share a recipe
@@ -221,8 +223,9 @@ Allowed recipe fields:
 | `tuned` | — (the **Miguel Tuned** label: a recipe tuned by hand) | `false` |
 | `recommended` | — (listed first in its lab, with a crown) | `false` |
 | `gpu_layers` | `-ngl` | 999 |
-| `flash_attn` | `-fa on/off` | `true` |
-| `mmap` | `--no-mmap` when `false` | `true` |
+| `flash_attn` | `-fa on/off`. On Windows, if llama-server crashes while starting with it on, the app tries once more with it off | `true` |
+| `mmap` | `--load-mode none` when `false` | `true` |
+| `engine` | No flag: the llama.cpp version this recipe needs, when it is not the catalog's `engine.version` (it must have a build in `engine.builds`) | — |
 | `temp`, `top_p`, `top_k`, `min_p` | sampling | llama.cpp defaults |
 
 The app always runs one slot (`-np 1`): one user gets the whole context and the full speed.

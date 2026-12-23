@@ -234,6 +234,10 @@
           "maximum": 10000,
           "description": "Average generation speed you measured on this workstation (tokens per second). Leave it out until measured."
         },
+        "engine": {
+          "type": "string",
+          "description": "llama.cpp version this recipe needs, when it is not engine.version. engine.builds must have it."
+        },
         "ctx_size": {
           "type": "integer",
           "minimum": 512,
@@ -271,7 +275,7 @@
         },
         "mmap": {
           "type": "boolean",
-          "description": "false adds --no-mmap"
+          "description": "false adds --load-mode none"
         },
         "temp": {
           "type": "number"

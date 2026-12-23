@@ -34,6 +34,9 @@ pub struct Engine {
 pub struct EngineBuild {
     pub os: String,
     pub arch: String,
+    /// Solo si no es la de `Engine::version`: la usan las recetas que la piden en `Recipe::engine`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
     pub files: Vec<RemoteFile>,
 }
 
@@ -43,6 +46,19 @@ pub struct RemoteFile {
     pub url: String,
     pub sha256: String,
     pub size: u64,
+}
+
+impl Engine {
+    /// La versión de esa compilación: también es el nombre de su carpeta.
+    pub fn version_for<'a>(&'a self, build: &'a EngineBuild) -> &'a str {
+        build.version.as_deref().unwrap_or(&self.version)
+    }
+
+    /// La compilación para este sistema, en la versión que pide la receta (o la de siempre).
+    pub fn build_for(&self, os: &str, arch: &str, recipe: &Recipe) -> Option<&EngineBuild> {
+        let version = recipe.engine.as_deref().unwrap_or(&self.version);
+        self.builds.iter().find(|b| b.os == os && b.arch == arch && self.version_for(b) == version)
+    }
 }
 
 impl RemoteFile {
@@ -214,6 +230,10 @@ pub struct Recipe {
     /// equipo. Solo se muestra en la tabla; vacío = todavía sin medir.
     #[serde(default)]
     pub tokens_per_sec: Option<f32>,
+    /// Versión de llama.cpp, si esta receta necesita otra que `Engine::version` (p. ej. un modelo recién salido).
+    /// Así un modelo nuevo no cambia el motor con el que se midieron los demás.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub engine: Option<String>,
     pub ctx_size: u32,
     /// Cuantización distinta para este equipo (p. ej. Q8 donde sobra memoria).
     /// Va junto con `files`; vacío = la del modelo.
@@ -420,7 +440,7 @@ impl Recipe {
             if self.flash_attn.unwrap_or(true) { "on" } else { "off" }.into(),
         ];
         if self.mmap == Some(false) {
-            args.push("--no-mmap".into());
+            args.extend(["--load-mode".into(), "none".into()]);
         }
         let floats = [("--temp", self.temp), ("--top-p", self.top_p), ("--min-p", self.min_p)];
         for (flag, value) in floats {
@@ -482,6 +502,9 @@ impl Catalog {
             return Err("Invalid engine version".into());
         }
         for b in &self.engine.builds {
+            if !is_safe_id(&self.engine.version_for(b).to_lowercase()) {
+                return Err(format!("{}/{}: invalid engine version", b.os, b.arch));
+            }
             b.files.iter().try_for_each(validate_file)?;
         }
         let hw_ids: HashSet<&str> = self.hardware.iter().map(|h| h.id.as_str()).collect();
@@ -503,6 +526,11 @@ impl Catalog {
             }
             if !fam_ids.contains(m.family.as_str()) {
                 return Err(format!("{}: unknown family {}", m.id, m.family));
+            }
+            for r in m.recipes.values() {
+                if r.engine.as_ref().is_some_and(|v| r.in_container() || !self.engine.builds.iter().any(|b| self.engine.version_for(b) == v)) {
+                    return Err(format!("{}: no build for its engine version", m.id));
+                }
             }
             // Un modelo solo de contenedores (vLLM, TensorFold) no tiene GGUF.
             if m.files.is_empty() && m.recipes.values().any(|r| !r.in_container()) {
@@ -631,6 +659,34 @@ mod tests {
         super::get().unwrap();
     }
 
+    /// Cada compilación se instala en la carpeta de su versión: los archivos tienen que ser de esa y no de otra.
+    #[test]
+    fn engine_files_match_their_version() {
+        let engine = &super::get().unwrap().engine;
+        for b in &engine.builds {
+            let version = engine.version_for(b);
+            for f in &b.files {
+                assert!(f.url.contains(&format!("/download/{version}/")), "{}/{} {version}: {}", b.os, b.arch, f.url);
+            }
+        }
+    }
+
+    /// Solo NemoChonk Nano pide un motor más nuevo; todas las recetas de llama.cpp tienen el suyo en cada sistema.
+    #[test]
+    fn each_recipe_gets_its_engine() {
+        let cat = super::get().unwrap();
+        for m in &cat.models {
+            for (hw, r) in m.recipes.iter().filter(|(_, r)| !r.in_container()) {
+                let systems: &[(&str, &str)] = if hw == "pro-max-t2" { &[("windows", "x86_64"), ("linux", "x86_64")] } else { &[("linux", "aarch64")] };
+                for (os, arch) in systems {
+                    let build = cat.engine.build_for(os, arch, r).unwrap_or_else(|| panic!("{} {hw} {os}/{arch}", m.id));
+                    let expected = if m.id == "nemochonk-nano" { "b13642" } else { cat.engine.version.as_str() };
+                    assert_eq!(cat.engine.version_for(build), expected, "{} {hw} {os}/{arch}", m.id);
+                }
+            }
+        }
+    }
+
     /// MTP usa la cabeza del modelo; DFlash, el modelo aparte que va en `draft` (-md lo añade lib.rs).
     #[test]
     fn draft_method_picks_the_spec_type() {
@@ -640,6 +696,14 @@ mod tests {
         assert!(args("qwen38-27b", "pro-max-t2").contains("--spec-type draft-mtp --spec-draft-n-max 3"));
         let gb10 = &models.iter().find(|m| m.id == "qwen38-27b").unwrap();
         assert!(gb10.mtp_draft_for("pro-max-gb10").unwrap().file_name().contains("DFlash2"));
+    }
+
+    /// `"mmap": false` con el nombre que tiene hoy en llama-server: `--no-mmap` ya no existe y no lo dejaría arrancar.
+    #[test]
+    fn mmap_off_uses_the_load_mode_flag() {
+        let recipe = |mmap: bool| serde_json::from_value::<super::Recipe>(serde_json::json!({"speed": 5, "ctx_size": 4096, "mmap": mmap})).unwrap().to_args().join(" ");
+        assert!(recipe(false).ends_with("--load-mode none"));
+        assert!(!recipe(true).contains("--load-mode"));
     }
 
     /// Los modelos que leen imágenes bajan y cargan su lector (--mmproj): el del repositorio de sus pesos en cada

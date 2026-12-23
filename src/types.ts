@@ -39,6 +39,8 @@ export type Recipe = {
   /** Solo en estos sistemas; vacío = todos los del equipo (las de contenedor, solo Linux). */
   os?: ("windows" | "linux")[] | null;
   tokens_per_sec?: number | null;
+  /** Versión de llama.cpp, si no es la de `Catalog.engine`. */
+  engine?: string | null;
   ctx_size: number;
   /** Otra cuantización para este equipo; va junto con `files`. */
   quant?: string | null;
@@ -141,7 +143,8 @@ export type Status =
   | ({ stage: "downloading"; label: string; step: number; steps: number; downloaded: number; total: number } & Job)
   /** label: what the engine step is doing, when it is not unpacking llama.cpp (a container recipe pulling or building its image). */
   | ({ stage: "extracting"; label?: string } & Job)
-  | ({ stage: "starting" } & Job)
+  /** label: only on the second try after a crash, without flash attention (Windows). */
+  | ({ stage: "starting"; label?: string } & Job)
   | ({ stage: "ready"; url: string; api_url: string; api_key: string; lan_url: string | null } & Job)
   /** Con el modelo cuando el error es de uno concreto (no arrancó, o se cayó estando en marcha). */
   | ({ stage: "error"; message: string } & Partial<Job>);
